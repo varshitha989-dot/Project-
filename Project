@@ -1,0 +1,72 @@
+// --- PIN CONFIGURATION ---
+const int trigPin = 2;    // Ultrasonic Sensor Trigger Pin
+const int echoPin = 3;    // Ultrasonic Sensor Echo Pin
+const int relayPin = 4;   // Relay Module Control Pin
+
+// --- TANK SETTINGS (Change these based on your actual container in cm) ---
+const int tankDepth = 50;       // Total height/depth of your water tank
+const int lowLevelLimit = 40;  // Turn motor ON if water surface is 40cm or further away
+const int highLevelLimit = 10; // Turn motor OFF if water surface reaches 10cm from sensor
+
+// --- STATE MANAGEMENT ---
+long duration;
+int distanceToWater;
+int waterDepth;
+int fillPercentage;
+bool motorRunning = false;
+
+void setup() {
+  // Initialize Serial Monitor for data tracking
+  Serial.begin(9600);
+  
+  // Set Pin Modes
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+  pinMode(relayPin, OUTPUT);
+  
+  // Ensure motor starts turned OFF (Most relays trigger on LOW, so HIGH keeps it off)
+  digitalWrite(relayPin, HIGH); 
+  Serial.println("--- Intelligent Water Level System Initialized ---");
+}
+
+void loop() {
+  // 1. Trigger the Ultrasonic Sensor to send out a pulse
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+  
+  // 2. Read the echo bounce time back in microseconds
+  duration = pulseIn(echoPin, HIGH);
+  
+  // 3. Calculate distance to water surface in cm (Speed of sound is ~340m/s)
+  distanceToWater = duration * 0.034 / 2;
+  
+  // 4. Calculate tank math metrics
+  waterDepth = tankDepth - distanceToWater;
+  fillPercentage = (waterDepth * 100) / tankDepth;
+  fillPercentage = constrain(fillPercentage, 0, 100); // Keep values neatly between 0% and 100%
+
+  // 5. Print status telemetry to Serial Monitor
+  Serial.print("Distance: ");
+  Serial.print(distanceToWater);
+  Serial.print(" cm | Filled: ");
+  Serial.print(fillPercentage);
+  Serial.print("% | Motor Status: ");
+  Serial.println(motorRunning ? "ON" : "OFF");
+
+  // 6. Intelligent Motor Switching Logic
+  if (distanceToWater >= lowLevelLimit && !motorRunning) {
+    Serial.println("🚨 Alert: Water level LOW! Activating water pump motor...");
+    digitalWrite(relayPin, LOW); // Triggers standard Active-Low Relays to turn ON
+    motorRunning = true;
+  } 
+  else if (distanceToWater <= highLevelLimit && motorRunning) {
+    Serial.println("✅ Success: Water tank FULL! Stopping pump motor...");
+    digitalWrite(relayPin, HIGH); // Turns standard Active-Low Relays OFF
+    motorRunning = false;
+  }
+
+  delay(2000); // Check water state every 2 seconds
+}
